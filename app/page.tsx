@@ -1,69 +1,87 @@
-import Image from "next/image";
+"use client";
+import Script from "next/script";
+import { useRef, useState } from "react";
+import BottomPanel from "@/components/BottomPanel";
+import Editor from "@/components/Editor";
+import Results from "@/components/Results";
+import SideBar from "@/components/SideBar";
+import StatusBar from "@/components/StatusBar";
+import TitleBar from "@/components/TitleBar";
+import { EXAMPLES, EXPECTED, GROUPS, Result } from "@/lib/data";
+
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/";
+
+type Pyodide = {
+  runPython: (code: string) => void;
+  globals: { get: (name: string) => (s: string) => string };
+};
+type PyWindow = Window & { loadPyodide: (options: { indexURL: string }) => Promise<Pyodide> };
+type MobileScreen = "code" | "results";
 
 export default function Home() {
+  const compiler = useRef<((s: string) => string) | null>(null);
+  const [ready, setReady] = useState(false);
+  const [code, setCode] = useState(EXAMPLES["Sum Loop"]);
+  const [res, setRes] = useState<Result | null>(null);
+  const [group, setGroup] = useState("Lexical");
+  const [tab, setTab] = useState("Lexical");
+  const [log, setLog] = useState("");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileScreen, setMobileScreen] = useState<MobileScreen>("code");
+
+  async function startPython() {
+    const py = await (window as unknown as PyWindow).loadPyodide({ indexURL: PYODIDE });
+    for (const file of ["/compiler.py", "/theory.py", "/topics.py"]) {
+      py.runPython(await (await fetch(file)).text());
+    }
+    compiler.current = py.globals.get("compile_code");
+    setReady(true);
+  }
+
+  const run = (source: string): Result => JSON.parse(compiler.current!(source));
+
+  function change(next: string) {
+    setCode(next);
+    setRes(null);
+    setLog("");
+  }
+
+  function download() {
+    if (!res?.c) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([res.c]));
+    a.download = "main.c";
+    a.click();
+  }
+
+  function selfTest() {
+    const lines = Object.entries(EXAMPLES).map(([name, source]) => {
+      const r = run(source);
+      const ok = name === "Error" ? r.errors.length > 0 : !r.errors.length && r.output === EXPECTED[name];
+      return `${ok ? "PASS" : "FAIL"}  ${name}`;
+    });
+    setLog(lines.join("\n"));
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="flex h-screen flex-col bg-[#1E1E1E] text-[13px] text-[#CCCCCC]">
+      <Script src={PYODIDE + "pyodide.js"} onReady={() => { void startPython(); }} />
+      <TitleBar ready={ready} onNew={() => change("")} onDownload={download}
+        onExample={n => change(EXAMPLES[n])} onTest={selfTest} onMenu={() => setMobileOpen(true)} />
+      <div className="flex min-h-0 flex-1">
+        <SideBar group={group} tab={tab} mobileOpen={mobileOpen} mobileScreen={mobileScreen}
+          onClose={() => setMobileOpen(false)} onMobileScreen={setMobileScreen} onTab={setTab}
+          onGroup={g => { setGroup(g); setTab(GROUPS[g][0]); }} />
+        <main className={`flex min-w-0 flex-1 flex-col mobile-${mobileScreen}`}>
+          <div className="flex min-h-0 flex-1">
+            <Editor code={code} ready={ready} onChange={change}
+              onCompile={() => { setLog(""); setRes(run(code)); }} />
+            <Results tab={tab} res={res} onTab={setTab} />
+          </div>
+          <BottomPanel res={res} log={log} onDownload={download} />
+        </main>
+      </div>
+      <StatusBar errors={res?.errors.length ?? 0} ready={ready} tab={tab} />
     </div>
   );
 }
