@@ -38,8 +38,8 @@ export default function BottomPanel({ res, log, onDownload }: { res: Result | nu
         {["Output", "Problems", "Generated C Code"].map(p => (
           <button key={p} onClick={() => setPanel(p)} className={`px-2 ${p === panel ? "text-white underline" : ""}`}>{p}</button>
         ))}
-        <button onClick={() => navigator.clipboard.writeText(res?.c ?? "")} className="ml-auto border border-[#3C3C3C] px-3">Copy C</button>
-        <button onClick={onDownload} className="border border-[#3C3C3C] px-3">Download</button>
+        <button onClick={() => navigator.clipboard.writeText(res?.c ?? "")} className="bottom-panel-action ml-auto border border-[#3C3C3C] px-3">Copy C</button>
+        <button onClick={onDownload} className="bottom-panel-action border border-[#3C3C3C] px-3">Download</button>
       </div>
       <pre className="flex-1 overflow-auto p-2 font-mono text-sm leading-[1.15]">{text}</pre>
     </footer>

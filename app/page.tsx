@@ -1,6 +1,6 @@
 "use client";
 import Script from "next/script";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BottomPanel from "@/components/BottomPanel";
 import Editor from "@/components/Editor";
 import Results from "@/components/Results";
@@ -28,6 +28,13 @@ export default function Home() {
   const [log, setLog] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileScreen, setMobileScreen] = useState<MobileScreen>("code");
+  const [showLoader, setShowLoader] = useState(true);
+
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => setShowLoader(false), 500);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
 
   async function startPython() {
     const py = await (window as unknown as PyWindow).loadPyodide({ indexURL: PYODIDE });
@@ -66,6 +73,14 @@ export default function Home() {
   return (
     <div className="flex h-screen flex-col bg-[#1E1E1E] text-[13px] text-[#CCCCCC]">
       <Script src={PYODIDE + "pyodide.js"} onReady={() => { void startPython(); }} />
+      {showLoader && (
+        <div className={`startup-loader ${ready ? "is-exiting" : ""}`} role="status" aria-live="polite">
+          <div className="startup-loader-content">
+            <span className="startup-loader-spinner" aria-hidden="true" />
+            <span>Loading...</span>
+          </div>
+        </div>
+      )}
       <TitleBar ready={ready} onNew={() => change("")} onDownload={download}
         onExample={n => change(EXAMPLES[n])} onTest={selfTest} onMenu={() => setMobileOpen(true)} />
       <div className="flex min-h-0 flex-1">
