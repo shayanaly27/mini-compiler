@@ -199,11 +199,13 @@ footer > .panel-resize-handle span {
     inset: 0;
     visibility: hidden;
     pointer-events: none;
+    transition: visibility 280ms linear 280ms;
   }
 
   .mobile-drawer.is-open {
     visibility: visible;
     pointer-events: auto;
+    transition-delay: 0ms;
   }
 
   .mobile-drawer-backdrop {
@@ -214,7 +216,7 @@ footer > .panel-resize-handle span {
     border: 0;
     background: rgba(0, 0, 0, 0.58);
     opacity: 0;
-    transition: opacity 220ms ease;
+    transition: opacity 280ms ease;
   }
 
   .mobile-drawer.is-open .mobile-drawer-backdrop {
@@ -233,7 +235,7 @@ footer > .panel-resize-handle span {
     background: #202124;
     box-shadow: 12px 0 36px rgba(0, 0, 0, 0.35);
     transform: translateX(-102%);
-    transition: transform 220ms ease;
+    transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .mobile-drawer.is-open .mobile-drawer-panel {
@@ -441,6 +443,7 @@ footer > .panel-resize-handle span {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mobile-drawer,
   .mobile-drawer-backdrop,
   .mobile-drawer-panel,
   .startup-loader,
