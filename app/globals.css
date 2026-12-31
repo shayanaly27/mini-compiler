@@ -383,7 +383,7 @@ footer > .panel-resize-handle span {
     font-size: 16px;
   }
 
-  main section:last-child > div:nth-child(2) button {
+  main section:last-child > div:first-child button {
     min-height: 44px;
     padding: 8px 12px;
   }

@@ -84,12 +84,9 @@ function View({ tab, res }: { tab: string; res: Full | null }) {
 }
 
 export default function Results({ tab, res, onTab }: { tab: string; res: Result | null; onTab: (t: string) => void }) {
-  const failed = !!res?.errors.length;
+
   return (
     <section className="flex w-1/2 min-w-0 flex-col">
-      <div className={`px-3 py-1.5 ${failed ? "text-[#F48771]" : "text-[#89D185]"}`}>
-        {res ? (failed ? "Compilation failed" : "Compiled successfully") : "\u00A0"}
-      </div>
       <div className="flex shrink-0 overflow-x-auto bg-[#252526]">
         {TABS.map(t => (
           <button key={t} onClick={() => onTab(t)}
