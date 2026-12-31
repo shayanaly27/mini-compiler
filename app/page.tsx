@@ -10,6 +10,7 @@ import TitleBar from "@/components/TitleBar";
 import { EXAMPLES, EXPECTED, GROUPS, Result } from "@/lib/data";
 
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.3/full/";
+const FILES = ["/compiler.py", "/language.py", "/theory.py", "/topics.py"];
 
 type Pyodide = {
   runPython: (code: string) => void;
@@ -37,12 +38,19 @@ export default function Home() {
   }, [ready]);
 
   async function startPython() {
-    const py = await (window as unknown as PyWindow).loadPyodide({ indexURL: PYODIDE });
-    for (const file of ["/compiler.py", "/theory.py", "/topics.py"]) {
-      py.runPython(await (await fetch(file)).text());
+    try {
+      const py = await (window as unknown as PyWindow).loadPyodide({ indexURL: PYODIDE });
+      for (const file of FILES) {
+        const response = await fetch(file, { cache: "no-store" });
+        if (!response.ok) throw new Error(`${file} not found in the public folder`);
+        py.runPython(await response.text());
+      }
+      compiler.current = py.globals.get("compile_code");
+      setReady(true);
+    } catch (error) {
+      setLog(String(error));
+      setShowLoader(false);
     }
-    compiler.current = py.globals.get("compile_code");
-    setReady(true);
   }
 
   const run = (source: string): Result => JSON.parse(compiler.current!(source));
@@ -89,7 +97,7 @@ export default function Home() {
           onGroup={g => { setGroup(g); setTab(GROUPS[g][0]); }} />
         <main className={`flex min-w-0 flex-1 flex-col mobile-${mobileScreen}`}>
           <div className="flex min-h-0 flex-1">
-            <Editor code={code} ready={ready} onChange={change}
+            <Editor code={code} ready={ready} onChange={change} errorLines={res?.errors.map(e => e.line)}
               onCompile={() => { setLog(""); setRes(run(code)); }} />
             <Results tab={tab} res={res} onTab={setTab} />
           </div>

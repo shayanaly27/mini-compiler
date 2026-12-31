@@ -213,7 +213,7 @@ def program_sections(src, add):
                  and s[1] != "function" and s[0] not in params]
         temps = sorted({target(q) for q in best if str(target(q)).startswith("_t")})
         add("Execution", [f"Activation record: {name}", ["Field", "Contents"],
-                          [["Return value", "int"], ["Parameters", ", ".join(params)],
+                          [["Return value", "value given by send"], ["Parameters", ", ".join(params)],
                            ["Control link", "caller's record"], ["Return address", "next instruction"],
                            ["Locals", ", ".join(local)], ["Temporaries", ", ".join(temps)]]])
 
@@ -225,8 +225,8 @@ def compile_code(src):
     def add(tab, section):
         theory.setdefault(tab, []).append(section)
     add("Lexical", ["Regular expressions", ["Token", "Regex"],
-                    [["IDENTIFIER", "[A-Za-z_]\\w*"], ["NUMBER", "\\d+"], ["OPERATOR", "// == != <= >= + - * < > ="],
-                     ["DELIMITER", "( ) : , ;"]]])
+                    [["IDENTIFIER", "[A-Za-z_]\\w*"], ["NUMBER", "\\d+(\\.\\d+)?"], ["STRING", "\"[^\"]*\""],
+                     ["OPERATOR", "// == != <= >= + - * / < > ="], ["DELIMITER", "( ) : , ;"]]])
     add("DFA Lexer", lexer_dfa())
     for section in automata():
         add("DFA Lexer", section)
@@ -251,7 +251,7 @@ def compile_code(src):
             if n < 1 or not lines[n - 1]:
                 break
             lines[n - 1] = ""
-            errors = json.loads(_prev("\n".join(lines)))["errors"]
+            errors = json.loads(_prev("\n".join(lines) + "\n#norun"))["errors"]
         res["errors"] = found
     res["notes"] = NOTES
     return json.dumps(res)

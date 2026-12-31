@@ -1,8 +1,9 @@
 import json, re
 
-KEYWORDS = {"def", "return", "if", "else", "while", "for", "in", "print", "range"}
-RX = re.compile(r"""(?P<STRING>"[^"\n\\]*"|'[^'\n\\]*')|(?P<NUMBER>\d+)|(?P<IDENTIFIER>[A-Za-z_]\w*)"""
-                r"|(?P<OPERATOR>//|==|!=|<=|>=|[+\-*<>=])|(?P<DELIMITER>[():,;])|(?P<SKIP>[ \t]+|#.*)|(?P<ERROR>.)")
+KEYWORDS = {"def", "return", "if", "else", "while", "for", "in", "print", "range", "input", "inputdec", "inputtext"}
+INPUTS = ("input", "inputdec", "inputtext")
+RX = re.compile(r"""(?P<STRING>"[^"\n\\]*"|'[^'\n\\]*')|(?P<NUMBER>\d+(?:\.\d+)?)|(?P<IDENTIFIER>[A-Za-z_]\w*)"""
+                r"|(?P<OPERATOR>//|==|!=|<=|>=|[+\-*/<>=])|(?P<DELIMITER>[():,;])|(?P<SKIP>[ \t]+|#.*)|(?P<ERROR>.)")
 
 class CErr(Exception):
     def __init__(self, line, msg):
@@ -102,15 +103,13 @@ class Parser:
         if v == "print":
             self.take()
             self.eat("(")
-            if self.toks[self.i][0] == "STRING":
-                text = json.dumps(self.take()[1][1:-1], ensure_ascii=False)
-                node = ("print", line, ("str", line, text))
-            else:
-                node = ("print", line, self.expr())
+            node = ("print", line, self.expr())
             self.eat(")")
         elif v == "return":
             self.take()
             node = ("return", line, self.expr())
+        elif v in INPUTS:
+            node = ("expr", line, self.expr())
         else:
             name = self.name()
             if self.at("("):
@@ -134,13 +133,20 @@ class Parser:
     def add(self):
         return self.binary(("+", "-"), self.mul)
     def mul(self):
-        return self.binary(("*", "//"), self.unary)
+        return self.binary(("*", "/", "//"), self.unary)
     def unary(self):
         t = self.take()
         if t[1] == "-":
             return ("bin", t[2], "-", ("num", t[2], 0), self.unary())
         if t[0] == "NUMBER":
-            return ("num", t[2], int(t[1]))
+            return ("num", t[2], float(t[1]) if "." in t[1] else int(t[1]))
+        if t[0] == "STRING":
+            return ("str", t[2], json.dumps(t[1][1:-1], ensure_ascii=False))
+        if t[1] in INPUTS:
+            self.eat("(")
+            prompt = ("str", t[2], '""') if self.at(")") else self.expr()
+            self.eat(")")
+            return ("ask", t[2], t[1], prompt)
         if t[1] == "(":
             node = self.expr()
             self.eat(")")
@@ -173,6 +179,8 @@ def check(program):
         if kind == "bin":
             expr(e[3], seen)
             expr(e[4], seen)
+        if kind == "ask":
+            expr(e[3], seen)
         if kind == "call":
             if e[2] not in funcs:
                 raise CErr(line, f"Function '{e[2]}' is not defined")
@@ -210,6 +218,15 @@ def check(program):
     body(program, "global", set())
     return symbols
 
+class Code(list):
+    """TAC list that remembers the source line of each instruction."""
+    def __init__(self):
+        super().__init__()
+        self.lines, self.line, self.whole = [], 0, set()
+    def add(self, op, a=None, b=None, r=None):
+        self.append((op, a, b, r))
+        self.lines.append(self.line)
+
 def generate(program):
     units, count = {}, {"t": 0, "L": 0}
     def new(k):
@@ -221,60 +238,140 @@ def generate(program):
         if e[0] == "bin":
             a, b = expr(e[3], code), expr(e[4], code)
             op = e[2]
+        elif e[0] == "ask":
+            op, a, b = e[2], expr(e[3], code), None
         else:
             args = [expr(x, code) for x in e[3]]
-            code += [("param", x, None, None) for x in args]
+            for x in args:
+                code.add("param", x)
             op, a, b = "call", e[2], len(args)
         t = new("t")
-        code.append((op, a, b, t))
+        code.line = e[1]
+        code.add(op, a, b, t)
         return t
     def body(stmts, code):
         for s in stmts:
             k = s[0]
+            code.line = s[1]
             if k == "def":
-                sub = []
+                sub = Code()
                 body(s[4], sub)
-                units[s[2]] = (s[3], sub + [("return", 0, None, None)])
+                sub.add("return", 0)
+                units[s[2]] = (s[3], sub)
             elif k == "assign":
-                code.append(("=", expr(s[3], code), None, s[2]))
+                code.add("=", expr(s[3], code), None, s[2])
             elif k in ("print", "return"):
-                code.append((k, expr(s[2], code), None, None))
+                code.add(k, expr(s[2], code))
             elif k == "expr":
                 expr(s[2], code)
             elif k == "if":
                 other, end = new("L"), new("L")
-                code.append(("ifFalse", expr(s[2], code), None, other))
+                code.add("ifFalse", expr(s[2], code), None, other)
                 body(s[3], code)
-                code.extend([("goto", None, None, end), ("label", None, None, other)])
+                code.add("goto", None, None, end)
+                code.add("label", None, None, other)
                 body(s[4], code)
-                code.append(("label", None, None, end))
+                code.add("label", None, None, end)
             else:
                 top, end = new("L"), new("L")
                 if k == "for":
                     i, stop = new("t"), new("t")
-                    code.append(("=", expr(s[3], code), None, i))
-                    code.append(("=", expr(s[4], code), None, stop))
-                    code.append(("label", None, None, top))
+                    code.whole.update((i, stop))
+                    code.add("=", expr(s[3], code), None, i)
+                    code.add("=", expr(s[4], code), None, stop)
+                    code.add("label", None, None, top)
                     t = new("t")
-                    code.extend([("<", i, stop, t), ("ifFalse", t, None, end), ("=", i, None, s[2])])
+                    code.add("<", i, stop, t)
+                    code.add("ifFalse", t, None, end)
+                    code.add("=", i, None, s[2])
                     body(s[5], code)
-                    code.append(("+", i, 1, i))
+                    code.add("+", i, 1, i)
                 else:
-                    code.append(("label", None, None, top))
-                    code.append(("ifFalse", expr(s[2], code), None, end))
+                    code.add("label", None, None, top)
+                    code.add("ifFalse", expr(s[2], code), None, end)
                     body(s[3], code)
-                code.extend([("goto", None, None, top), ("label", None, None, end)])
-    main = []
+                code.add("goto", None, None, top)
+                code.add("label", None, None, end)
+    main = Code()
     body(program, main)
     units["main"] = ([], main)
     return units
 
-OPS = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b, "//": lambda a, b: a // b,
+COMPARE = ("==", "!=", "<", ">", "<=", ">=")
+OPS = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b,
+       "/": lambda a, b: a / b, "//": lambda a, b: a // b,
        "==": lambda a, b: int(a == b), "!=": lambda a, b: int(a != b), "<": lambda a, b: int(a < b),
        ">": lambda a, b: int(a > b), "<=": lambda a, b: int(a <= b), ">=": lambda a, b: int(a >= b)}
 
 def is_text(x):
     return isinstance(x, str) and x.startswith('"')
+
+def kind_of(x, env):
+    if is_text(x): return "text"
+    if isinstance(x, int): return "int"
+    if isinstance(x, float): return "float"
+    return env.get(x)
+
+def infer(units):
+    """Work out whether each name is int, float or text."""
+    types = {n: {} for n in units}
+    returns = {n: None for n in units}
+    changed = [True]
+    def put(table, key, new, line):
+        old = table.get(key)
+        if new is None or old == new:
+            return
+        if old is not None:
+            if "text" in (old, new):
+                name = "A function result" if str(key).startswith("_") or key in units else f"'{key}'"
+                raise CErr(line, f"{name} cannot hold both text and numbers")
+            new = "float"
+            if old == new:
+                return
+        table[key] = new
+        changed[0] = True
+    rounds = 0
+    while changed[0] and rounds < 30:
+        changed[0], rounds = False, rounds + 1
+        for name, (params, code) in units.items():
+            env, pending = types[name], []
+            for i, (op, a, b, r) in enumerate(code):
+                line = code.lines[i]
+                if op == "=":
+                    put(env, r, kind_of(a, env), line)
+                elif op in OPS:
+                    x, y = kind_of(a, env), kind_of(b, env)
+                    if "text" in (x, y):
+                        if x and y and x != y:
+                            raise CErr(line, "Cannot mix text and numbers")
+                        if op not in ("+", "==", "!="):
+                            raise CErr(line, "Text only works with +, == and !=")
+                        put(env, r, "text" if op == "+" else "int", line)
+                    elif op in COMPARE:
+                        put(env, r, "int", line)
+                    elif x and y:
+                        put(env, r, "float" if op == "/" or "float" in (x, y) else "int", line)
+                elif op == "param":
+                    pending.append(kind_of(a, env))
+                elif op == "call":
+                    cut = len(pending) - b
+                    for p, k in zip(units[a][0], pending[cut:]):
+                        put(types[a], p, k, line)
+                    del pending[cut:]
+                    put(env, r, returns[a], line)
+                elif op == "return" and i < len(code) - 1:
+                    put(returns, name, kind_of(a, env), line)
+                elif op in INPUTS:
+                    if kind_of(a, env) not in (None, "text"):
+                        raise CErr(line, "ask() needs a text question")
+                    put(env, r, {"input": "int", "inputdec": "float", "inputtext": "text"}[op], line)
+                elif op == "ifFalse" and kind_of(a, env) == "text":
+                    raise CErr(line, "A condition cannot be text")
+    for name, (params, code) in units.items():
+        for t in code.whole:
+            if types[name].get(t) not in (None, "int"):
+                raise CErr(code.lines[0], "numbers() needs whole numbers")
+    return types, {n: k or "int" for n, k in returns.items()}
 
 def optimize(code):
     known, out = {}, []
@@ -283,15 +380,16 @@ def optimize(code):
             known = {}
         if op != "call":
             a, b = known.get(a, a), known.get(b, b)
-        if op in OPS and isinstance(a, int) and isinstance(b, int) and not (op == "//" and b == 0):
+        if op in OPS and isinstance(a, (int, float)) and isinstance(b, (int, float)) and not (op in ("/", "//") and b == 0):
             op, a, b = "=", OPS[op](a, b), None
         if r:
             known.pop(r, None)
-            if op == "=" and isinstance(a, int):
+            if op == "=" and isinstance(a, (int, float)):
                 known[r] = a
         out.append((op, a, b, r))
     used = {x for q in out for x in q[1:3]}
-    return [q for q in out if q[0] == "call" or not (q[3] and q[3].startswith("_t") and q[3] not in used)]
+    keep = ("call",) + INPUTS
+    return [q for q in out if q[0] in keep or not (q[3] and q[3].startswith("_t") and q[3] not in used)]
 
 def show(q):
     op, a, b, r = q
@@ -301,25 +399,43 @@ def show(q):
     if op == "call": return f"{r} = call {a}, {b}"
     if op == "=": return f"{r} = {a}"
     if op in OPS: return f"{r} = {a} {op} {b}"
+    if op in INPUTS: return f"{r} = {op} {a}"
     return f"{op} {a}"
 
 def listing(units):
     return "\n".join(f"{n}:\n" + "\n".join("    " + show(q) for q in c) for n, (p, c) in units.items())
 
 def cname(x):
-    return f"{x}_" if x in ("int", "char", "float", "long", "do", "switch", "case", "auto", "main") else str(x)
+    taken = ("int", "char", "float", "double", "long", "do", "switch", "case", "auto", "main", "join", "fdiv",
+             "floor", "printf", "scanf", "short", "const", "static", "break", "ask_int", "ask_dec", "ask_text")
+    return f"{x}_" if x in taken else str(x)
 
-def to_c(units):
-    out = ["#include <stdio.h>", "",
-           "static int fdiv(int a, int b) { int q = a / b; return (a % b && (a < 0) != (b < 0)) ? q - 1 : q; }", ""]
+C_TYPE = {"int": "int", "float": "double", "text": "const char *"}
+C_HELPERS = r'''#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+static int fdiv(int a, int b) { int q = a / b; return (a % b && (a < 0) != (b < 0)) ? q - 1 : q; }
+static const char *join(const char *a, const char *b) { char *s = malloc(strlen(a) + strlen(b) + 1); strcpy(s, a); return strcat(s, b); }
+static int ask_int(const char *p) { int v = 0; printf("%s", p); scanf("%d", &v); return v; }
+static double ask_dec(const char *p) { double v = 0; printf("%s", p); scanf("%lf", &v); return v; }
+static const char *ask_text(const char *p) { char *s = calloc(256, 1); printf("%s", p); scanf(" %255[^\n]", s); return s; }
+'''
+
+def to_c(units, types, returns):
+    out = [C_HELPERS]
     for name, (params, code) in units.items():
-        head = "int main(void)" if name == "main" else f"int {cname(name)}({', '.join('int ' + cname(p) for p in params) or 'void'})"
-        out.append(head + " {")
+        env = types[name]
+        ctype = lambda v: C_TYPE[env.get(v) or "int"]
+        args_text = ", ".join(f"{ctype(p)} {cname(p)}" for p in params) or "void"
+        out.append("int main(void) {" if name == "main" else f"{C_TYPE[returns[name]]} {cname(name)}({args_text}) {{")
         local = dict.fromkeys(q[3] for q in code if q[3] and q[0] not in ("label", "goto", "ifFalse") and q[3] not in params)
-        out += [f"    int {cname(v)} = 0;" for v in local]
+        out += [f"    {ctype(v)} {cname(v)} = {chr(34) * 2 if env.get(v) == 'text' else 0};" for v in local]
         args = []
         for op, a, b, r in code:
             x, y = cname(a), cname(b)
+            text = kind_of(a, env) == "text"
             if op == "param":
                 args.append(x)
                 continue
@@ -330,14 +446,38 @@ def to_c(units):
             elif op == "label": line = f"{r}: ;"
             elif op == "goto": line = f"goto {r};"
             elif op == "ifFalse": line = f"if (!{x}) goto {r};"
-            elif op == "print": line = f'printf("{"%s" if is_text(a) else "%d"}\\n", {x});'
+            elif op == "print":
+                fmt = {"int": "%d", "float": "%.10g", "text": "%s"}[kind_of(a, env) or "int"]
+                line = f'printf("{fmt}\\n", {x});'
             elif op == "return": line = f"return {x};"
             elif op == "=": line = f"{cname(r)} = {x};"
-            elif op == "//": line = f"{cname(r)} = fdiv({x}, {y});"
+            elif op in INPUTS:
+                fn = {"input": "ask_int", "inputdec": "ask_dec", "inputtext": "ask_text"}[op]
+                line = f"{cname(r)} = {fn}({x});"
+            elif text and op == "+": line = f"{cname(r)} = join({x}, {y});"
+            elif text: line = f"{cname(r)} = strcmp({x}, {y}) {op} 0;"
+            elif op == "/": line = f"{cname(r)} = (double){x} / {y};"
+            elif op == "//":
+                if "float" in (kind_of(a, env), kind_of(b, env)):
+                    line = f"{cname(r)} = floor({x} / {y});"
+                else:
+                    line = f"{cname(r)} = fdiv({x}, {y});"
             else: line = f"{cname(r)} = {x} {op} {y};"
             out.append("    " + line)
         out += ["    return 0;"] * (name == "main") + ["}", ""]
     return "\n".join(out)
+
+def read_input(kind, question):
+    import js
+    answer = js.prompt(question)
+    if not isinstance(answer, str):
+        raise CErr(0, "Input was cancelled")
+    if kind == "inputtext":
+        return answer
+    try:
+        return int(answer) if kind == "input" else float(answer)
+    except ValueError:
+        raise CErr(0, f"'{answer}' is not a valid number")
 
 def execute(units):
     output, steps = [], [0]
@@ -348,7 +488,7 @@ def execute(units):
         env, pending, pc = dict(zip(params, args)), [], 0
         labels = {q[3]: i for i, q in enumerate(code) if q[0] == "label"}
         def val(x):
-            if isinstance(x, int): return x
+            if isinstance(x, (int, float)): return x
             if is_text(x): return json.loads(x)
             if x not in env: raise CErr(0, f"'{x}' has no value at run time")
             return env[x]
@@ -365,10 +505,13 @@ def execute(units):
                 env[r] = run(a, pending[cut:], depth + 1)
                 del pending[cut:]
             elif op == "return": return val(a)
-            elif op == "print": output.append(str(val(a)))
+            elif op == "print":
+                v = val(a)
+                output.append("%.10g" % v if isinstance(v, float) else str(v))
             elif op == "=": env[r] = val(a)
+            elif op in INPUTS: env[r] = read_input(op, val(a))
             elif op in OPS:
-                if op == "//" and val(b) == 0: raise CErr(0, "Division by zero")
+                if op in ("/", "//") and val(b) == 0: raise CErr(0, "Division by zero")
                 env[r] = OPS[op](val(a), val(b))
         return 0
     run("main", [], 0)
@@ -383,12 +526,19 @@ def compile_code(src):
         while not p.at("EOF"):
             program.append(p.statement())
         res["ast"] = "Program\n" + tree(program, 1)
-        res["symbols"] = check(program)
+        symbols = check(program)
         units = generate(program)
+        types, returns = infer(units)
+        label = {"int": "int", "float": "decimal", "text": "text", None: "int"}
+        for s in symbols:
+            if s[1] != "function":
+                s[1] = label[types["main" if s[2] == "global" else s[2]].get(s[0])]
+        res["symbols"] = symbols
         res["tac"] = listing(units)
         best = {n: (ps, optimize(c)) for n, (ps, c) in units.items()}
-        res["optimized"], res["c"] = listing(best), to_c(best)
-        res["output"] = execute(best)
+        res["optimized"], res["c"] = listing(best), to_c(best, types, returns)
+        if not src.endswith("#norun"):
+            res["output"] = execute(best)
     except CErr as e:
         res["errors"] = [{"line": e.line, "msg": e.msg}]
     except Exception as e:

@@ -11,10 +11,10 @@ export const GROUPS: Record<string, string[]> = {
 };
 
 export const EXAMPLES: Record<string, string> = {
-  "Sum Loop": "def add(a, b):\n    return a + b\n\ntotal = 0\nfor i in range(1, 6):\n    total = add(total, i)\nprint(total)",
-  "If Else": "x = 2 + 3 * 4\nif x > 10:\n    print(x)\nelse:\n    print(0)",
-  "While": "i = 1\nwhile i <= 12:\n    print(i)\n    i = i + 1",
-  "Error": "x = 5\nprint(y)",
+  "Sum Loop": "make add(a, b):\n    send a + b\n\ntotal = 0\nwalk i through numbers(1, 6):\n    total = add(total, i)\nsay(total)",
+  "If Else": "x = 2 + 3 * 4\ncheck x > 10:\n    say(x)\norelse:\n    say(0)",
+  "While": "i = 1\nuntil_false i <= 12:\n    say(i)\n    i = i + 1",
+  "Error": "x = 5\nsay(y)",
 };
 
 export const EXPECTED: Record<string, string> = {

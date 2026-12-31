@@ -1,5 +1,5 @@
-import { Menu } from "lucide-react";
 import { useState } from "react";
+import { Menu } from "lucide-react";
 import { EXAMPLES } from "@/lib/data";
 
 type Props = {
@@ -16,12 +16,12 @@ export default function TitleBar({ onNew, onDownload, onExample, onTest, onMenu,
   const menus: Record<string, [string, () => void][]> = {
     File: [["New file", onNew], ["Download C code", onDownload]],
     Examples: Object.keys(EXAMPLES).map(n => [n, () => onExample(n)]),
-    Help: [["Supported syntax", () => alert("Whole numbers, + - * //, comparisons, if/else, while, for range, def, return, print")]],
+    Help: [["Language keywords", () => alert("make = def\nsend = return\ncheck = if\norelse = else\nuntil_false = while\nwalk ... through numbers() = for loop\nsay = print")]],
   };
 
   return (
     <header className="relative flex items-center bg-[#3C3C3C] px-2 py-1">
-      <button className="mobile-menu-button" onClick={onMenu} aria-label="Open navigation" aria-controls="mobile-navigation">
+      <button onClick={onMenu} aria-label="Open menu" aria-controls="mobile-navigation" className="relative mr-1 p-2 md:hidden">
         <Menu size={20} />
       </button>
       {Object.entries(menus).map(([name, items]) => (
