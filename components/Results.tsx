@@ -1,4 +1,5 @@
 import { Result, TABS } from "@/lib/data";
+import FirstFollow from "@/components/FirstFollow";
 
 type Rows = (string | number)[][];
 type Full = Result & { theory?: Record<string, [string, string[], Rows][]>; notes?: Record<string, string> };
@@ -68,6 +69,7 @@ function Base({ tab, res }: { tab: string; res: Full }) {
 }
 
 function View({ tab, res }: { tab: string; res: Full | null }) {
+  if (tab === "FIRST/FOLLOW") return <FirstFollow />;
   if (!res) return <p className="p-3 text-[#8B8B8B]">Press Compile.</p>;
   return (
     <>
