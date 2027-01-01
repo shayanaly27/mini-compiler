@@ -4,7 +4,7 @@ NOTES = {
     "Lexical": "The lexer splits code into tokens using regular expressions.",
     "DFA Lexer": "Regex → NFA → DFA (subset construction) → minimized DFA.",
     "LL(1)": "Top-down parsing needs no left recursion and no common prefixes.",
-    "Semantic": "Checks meaning. Translation rules compute values while parsing.",
+    "Semantic": "Checks meaning. Translation rules compute values from your program.",
     "TAC": "Intermediate code with at most one operator per line.",
     "Optimized": "Constant folding, then basic blocks and flow graph.",
     "Target": "Temporaries and variables share registers if not live together.",
@@ -237,20 +237,30 @@ def compile_code(src):
                      [["E → E1 + T", "E.val = E1.val + T.val"], ["E → T", "E.val = T.val"],
                       ["T → T1 * F", "T.val = T1.val * F.val"], ["T → F", "T.val = F.val"],
                       ["F → ( E )", "F.val = E.val"], ["F → num", "F.val = num.lexval"]]])
-    add("Semantic", ["Annotated values for 2 + 3 * 4", ["Step", "Value"],
-                     [["F.val from 2", 2], ["F.val from 3", 3], ["F.val from 4", 4],
-                      ["T.val = 3 * 4", 12], ["E.val = 2 + 12", 14]]])
     if not res["errors"]:
+        rules = {"+": "E.val = E1.val + T.val", "-": "E.val = E1.val - T.val",
+                 "*": "T.val = T1.val * F.val", "/": "T.val = T1.val / F.val",
+                 "//": "T.val = T1.val // F.val"}
+        rows = [[line, rules.get(op, f"R.val = E1.val {op} E2.val"), f"{a!r} {op} {b!r}", v]
+                for line, op, a, b, v in TRACE]
+        add("Semantic", ["Annotated values from your code", ["Line", "Rule", "Calculation", "Value"],
+                         rows or [["", "", "No calculations in this program", ""]]])
         program_sections(src, add)
     else:
         lines, found = src.split("\n"), []
         errors = res["errors"]
+        indent = lambda s: len(s) - len(s.lstrip())
         while errors and len(found) < 5:
             found.append(errors[0])
             n = errors[0]["line"]
-            if n < 1 or not lines[n - 1]:
+            if n < 1 or lines[n - 1].strip() in ("", "say(0)"):
                 break
-            lines[n - 1] = ""
+            base, i = indent(lines[n - 1]), n
+            lines[n - 1] = " " * base + "say(0)"  # harmless stand-in
+            while i < len(lines) and (not lines[i].strip() or indent(lines[i]) > base
+                    or (indent(lines[i]) == base and lines[i].lstrip().startswith("orelse"))):
+                lines[i] = ""
+                i += 1
             errors = json.loads(_prev("\n".join(lines) + "\n#norun"))["errors"]
         res["errors"] = found
     res["notes"] = NOTES

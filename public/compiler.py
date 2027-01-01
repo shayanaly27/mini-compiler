@@ -407,7 +407,9 @@ def listing(units):
 
 def cname(x):
     taken = ("int", "char", "float", "double", "long", "do", "switch", "case", "auto", "main", "join", "fdiv",
-             "floor", "printf", "scanf", "short", "const", "static", "break", "ask_int", "ask_dec", "ask_text")
+             "floor", "printf", "scanf", "short", "const", "static", "break", "ask_int", "ask_dec", "ask_text",
+             "void", "struct", "register", "union", "enum", "goto", "signed", "unsigned", "sizeof", "typedef",
+             "default", "continue", "extern", "volatile")
     return f"{x}_" if x in taken else str(x)
 
 C_TYPE = {"int": "int", "float": "double", "text": "const char *"}
@@ -479,8 +481,11 @@ def read_input(kind, question):
     except ValueError:
         raise CErr(0, f"'{answer}' is not a valid number")
 
+TRACE = []  # calculations recorded while the program runs
+
 def execute(units):
     output, steps = [], [0]
+    TRACE.clear()
     def run(name, args, depth):
         if depth > 100:
             raise CErr(0, "Recursion is too deep")
@@ -512,7 +517,11 @@ def execute(units):
             elif op in INPUTS: env[r] = read_input(op, val(a))
             elif op in OPS:
                 if op in ("/", "//") and val(b) == 0: raise CErr(0, "Division by zero")
-                env[r] = OPS[op](val(a), val(b))
+                left, right = val(a), val(b)
+                env[r] = OPS[op](left, right)
+                # skip the hidden counter steps of "walk" loops
+                if len(TRACE) < 50 and a not in code.whole and r not in code.whole:
+                    TRACE.append((code.lines[pc - 1], op, left, right, env[r]))
         return 0
     run("main", [], 0)
     return "\n".join(output)
@@ -538,7 +547,7 @@ def compile_code(src):
         best = {n: (ps, optimize(c)) for n, (ps, c) in units.items()}
         res["optimized"], res["c"] = listing(best), to_c(best, types, returns)
         if not src.endswith("#norun"):
-            res["output"] = execute(best)
+            res["output"] = execute(units)
     except CErr as e:
         res["errors"] = [{"line": e.line, "msg": e.msg}]
     except Exception as e:
