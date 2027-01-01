@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { analyzeGrammar, formatSet, type GrammarAnalysis } from "@/lib/grammar";
+import { useMemo, useState } from "react";
+import { analyzeGrammar, analyzeParser, formatSet, type GrammarAnalysis, type ParserTab } from "@/lib/grammar";
 
 const DEFAULT_GRAMMAR = `S -> E
 E -> E + T | T
@@ -22,11 +22,15 @@ E -> E + T | T
 T -> id | num`,
 };
 
-export default function FirstFollow() {
+export default function FirstFollow({ tab }: { tab: "FIRST/FOLLOW" | ParserTab }) {
   const [source, setSource] = useState(DEFAULT_GRAMMAR);
   const [preset, setPreset] = useState("expression");
   const [analysis, setAnalysis] = useState<GrammarAnalysis | null>(() => analyzeGrammar(DEFAULT_GRAMMAR));
   const [error, setError] = useState("");
+  const parserReport = useMemo(
+    () => analysis && tab !== "FIRST/FOLLOW" ? analyzeParser(analysis, tab) : null,
+    [analysis, tab],
+  );
 
   function calculate() {
     try {
@@ -40,7 +44,8 @@ export default function FirstFollow() {
 
   return (
     <div className="space-y-3 p-3">
-      <label htmlFor="grammar-input" className="block font-bold">Grammar</label>
+      {tab === "FIRST/FOLLOW" && <h2 className="font-bold">FIRST and FOLLOW sets</h2>}
+      {tab !== "FIRST/FOLLOW" && <h2 className="font-bold">{tab} grammar check</h2>}
       <p className="text-sm text-[#A8A8A8]">
         Enter one rule per line. Separate symbols with spaces. Use ε or eps for an empty alternative.
         The first rule’s left side is the start symbol.
@@ -79,10 +84,10 @@ export default function FirstFollow() {
         onClick={calculate}
         className="bg-[#0E639C] px-3 py-1 text-white hover:bg-[#1177BB]"
       >
-        Calculate
+        Analyze
       </button>
       {error && <p id="grammar-error" role="alert" className="text-[#F48771]">{error}</p>}
-      {analysis && (
+      {tab === "FIRST/FOLLOW" && analysis && (
         <section aria-live="polite">
           <h3 className="mb-2 font-bold">FIRST and FOLLOW</h3>
           <table className="w-full border-collapse font-mono text-sm">
@@ -103,6 +108,37 @@ export default function FirstFollow() {
               ))}
             </tbody>
           </table>
+        </section>
+      )}
+      {parserReport && (
+        <section aria-live="polite" className="space-y-3">
+          <div
+            role="status"
+            className={`border-l-2 p-3 ${parserReport.conflicts.length ? "border-[#F48771] bg-[#352323]" : "border-[#4EC9B0] bg-[#1E332E]"}`}
+          >
+            <p className="font-bold">{parserReport.classification}</p>
+            {parserReport.conflicts.length > 0 && (
+              <ul className="mt-1 list-inside list-disc text-sm">
+                {parserReport.conflicts.map((conflict, index) => <li key={`${index}-${conflict}`}>{conflict}</li>)}
+              </ul>
+            )}
+          </div>
+          {parserReport.itemRows && (
+            <section>
+              <h3 className="mb-2 font-bold">Canonical item sets</h3>
+              <table className="w-full border-collapse font-mono text-sm">
+                <thead><tr>{["State", "Items"].map(label => <th key={label} className="border border-[#3C3C3C] px-3 py-1 text-left">{label}</th>)}</tr></thead>
+                <tbody>{parserReport.itemRows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column} className="whitespace-pre-wrap border border-[#3C3C3C] px-3 py-1">{cell}</td>)}</tr>)}</tbody>
+              </table>
+            </section>
+          )}
+          <section>
+            <h3 className="mb-2 font-bold">{tab === "LL(1)" ? "Parsing table" : tab === "Op-Precedence" ? "Precedence table" : "ACTION and GOTO table"}</h3>
+            <table className="w-full border-collapse font-mono text-sm">
+              <thead><tr>{parserReport.head.map((label, index) => <th key={index} className="border border-[#3C3C3C] px-3 py-1 text-left">{label}</th>)}</tr></thead>
+              <tbody>{parserReport.rows.map((row, index) => <tr key={index}>{row.map((cell, column) => <td key={column} className="whitespace-pre-wrap border border-[#3C3C3C] px-3 py-1">{cell}</td>)}</tr>)}</tbody>
+            </table>
+          </section>
         </section>
       )}
     </div>

@@ -69,7 +69,9 @@ function Base({ tab, res }: { tab: string; res: Full }) {
 }
 
 function View({ tab, res }: { tab: string; res: Full | null }) {
-  if (tab === "FIRST/FOLLOW") return <FirstFollow />;
+  if (["FIRST/FOLLOW", "LL(1)", "LR(0) Items", "SLR(1)", "CLR(1)", "LALR(1)", "Op-Precedence"].includes(tab)) {
+    return <FirstFollow tab={tab as "FIRST/FOLLOW" | "LL(1)" | "LR(0) Items" | "SLR(1)" | "CLR(1)" | "LALR(1)" | "Op-Precedence"} />;
+  }
   if (!res) return <p className="p-3 text-[#8B8B8B]">Press Compile.</p>;
   return (
     <>
