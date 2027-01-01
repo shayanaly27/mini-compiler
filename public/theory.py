@@ -167,7 +167,7 @@ def theory():
                   ff(LL, "FIRST and FOLLOW"),
                   ["Parsing table", [""] + TERMS, [[a] + [ll.get((a, t), "") for t in TERMS] for a in first]]],
         "LR(0) Items": [grammar, items(lr0[0])],
-        "SLR(1)": [grammar, slr, trace(slr_cells, "num + num * num")],
+        "SLR(1)": [grammar, slr],
         "CLR(1)": [grammar, items(lr1[0]), table(*lr1, lambda p, la: [la])[1]],
         "LALR(1)": [grammar, items(lalr[0]), table(*lalr, lambda p, la: [la])[1]],
         "Op-Precedence": [grammar, precedence()],

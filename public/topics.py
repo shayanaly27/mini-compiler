@@ -67,24 +67,6 @@ def lexer_dfa():
     return graph("Lexer DFA diagram", edges,
                  ["identifier", "number", "compare", "two-char", "operator", "delimiter"])
 
-def descent():
-    first, follow = sets(LL)
-    words, rows = "num + num * num".split() + ["$"], []
-    def walk(a, depth):
-        look = words[0]
-        for p, (left, right) in enumerate(LL):
-            f = first_of(right, first)
-            if left == a and (look in f or ("ε" in f and look in follow[a])):
-                rows.append(["  " * depth + a + "()", look, rule(p, LL)])
-                for x in right:
-                    if x in first:
-                        walk(x, depth + 1)
-                    else:
-                        words.pop(0)
-                return
-    walk("E", 0)
-    return ["Recursive descent: num + num * num", ["Call", "Next token", "Rule used"], rows]
-
 def names(q):
     op, a, b, r = q
     if op in ("label", "goto", "call"):
@@ -232,7 +214,6 @@ def compile_code(src):
         add("DFA Lexer", section)
     add("LL(1)", ["Left factoring", ["Before", "After"],
                   [["S → i E t S | i E t S e S | a", "S → i E t S S' | a\nS' → e S | ε"]]])
-    add("LL(1)", descent())
     add("Semantic", ["Syntax-directed translation", ["Production", "Semantic rule"],
                      [["E → E1 + T", "E.val = E1.val + T.val"], ["E → T", "E.val = T.val"],
                       ["T → T1 * F", "T.val = T1.val * F.val"], ["T → F", "T.val = F.val"],
