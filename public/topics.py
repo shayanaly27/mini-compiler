@@ -65,7 +65,7 @@ def lexer_dfa():
              ("start", "/", "/"), ("/", "two-char", "/"),
              ("start", "operator", "+ - *"), ("start", "delimiter", "( ) : , ;")]
     return graph("Lexer DFA diagram", edges,
-                 ["identifier", "number", "compare", "two-char", "operator", "delimiter"])
+                 ["identifier", "number", "compare", "two-char", "operator", "delimiter", "/"])
 
 def names(q):
     op, a, b, r = q
